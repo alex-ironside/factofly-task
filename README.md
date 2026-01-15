@@ -1,36 +1,42 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Factofly Fullstack Sample Tasks
+## Project: Pokemon Manager API
 
-## Getting Started
+### Requirements 💡
+- **Frontend framework**: ReactJS
+- **Database**: PostgreSQL
+- **Language**: TypeScript (Node.js)
+- **Backend framework**: [Next.js](https://nextjs.org/) & [Prisma (ORM)](https://www.prisma.io/)
 
-First, run the development server:
+### Notes 📝
+The scope of this sample project comes in two parts:
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+1. Convert the designs to a Frontend template
+2. Handle Pokemon data and expose routes that let clients interact with it in the way that is discribed below.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The orginal Pokemon data is found at [PokeAPI](https://pokeapi.co/docs/v2)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Tasks ✅
+- Create an API which will have the following features:
+  - Basic authentication (You need to be logged in to add/edit/delete)
+  - A list of paginated Pokemons (each item should contain: name, height, weight and image). The result should be:
+    - sortable by name, height and weight;
+    - filterable by name, height range and weight range.
+  - The pagination should allow the clients to choose how many items are displayed on a page. Allowed values: 10, 20 and 50;
+  - Ability to add/edit/delete custom Pokemons.
+- Bonus points:
+  - Use GraphQL instead of REST endpoints
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Submitting 🚀
+Upload your project to your Git & include the url of the repository in your application. Remember that the repository must be public!
 
-## Learn More
+### Designs ✏️
+The following designs are to be used as a reference when creating the frontend templates:
 
-To learn more about Next.js, take a look at the following resources:
+#### Search Page
+![image](https://github.com/FactoFly/fullstack-sample/assets/104838081/3b75bd15-c465-4ecc-b18c-d99a7f0fdcc7)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+#### Detail Page
+![image](https://github.com/FactoFly/fullstack-sample/assets/104838081/fac29243-10fa-43f2-a46c-8b164230afe4)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
 
-## Deploy on Vercel
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
