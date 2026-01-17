@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { requireAuth } from "@/lib/authMiddleware";
 
 const querySchema = z.object({
   page: z.coerce.number().int().positive().optional().default(1),
@@ -19,6 +20,13 @@ const querySchema = z.object({
   maxHeight: z.coerce.number().optional(),
   minWeight: z.coerce.number().optional(),
   maxWeight: z.coerce.number().optional(),
+});
+
+const createPokemonSchema = z.object({
+  name: z.string().min(1, "Name is required and must be non-empty"),
+  height: z.number().int().positive("Height must be a positive integer"),
+  weight: z.number().int().positive("Weight must be a positive integer"),
+  imageUrl: z.string().url("Image URL must be a valid URL").optional(),
 });
 
 export async function GET(request: NextRequest) {
@@ -93,6 +101,50 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     console.error("Error fetching pokemon:", error);
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    requireAuth(request);
+
+    const body = await request.json();
+
+    const result = createPokemonSchema.safeParse(body);
+
+    if (!result.success) {
+      return NextResponse.json(
+        {
+          error: "Invalid input",
+          details: z.treeifyError(result.error),
+        },
+        { status: 400 }
+      );
+    }
+
+    const { name, height, weight, imageUrl } = result.data;
+
+    const pokemon = await prisma.pokemon.create({
+      data: {
+        name,
+        height,
+        weight,
+        imageUrl: imageUrl || null,
+        isCustom: true,
+      },
+    });
+
+    return NextResponse.json(pokemon, { status: 201 });
+  } catch (error) {
+    if (error instanceof Error && error.message === "Unauthorized") {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    console.error("Error creating pokemon:", error);
     return NextResponse.json(
       { error: "Internal server error" },
       { status: 500 }
