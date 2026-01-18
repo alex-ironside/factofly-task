@@ -173,12 +173,32 @@ interface PokeAPITypeSlot {
   };
 }
 
+interface PokeAPIVersionSprites {
+  [generation: string]: {
+    [version: string]: {
+      front_default: string | null;
+      front_shiny?: string | null;
+      back_default?: string | null;
+      back_shiny?: string | null;
+    };
+  };
+}
+
 interface PokeAPIPokemonResponse {
   stats: PokeAPIStat[];
   types: PokeAPITypeSlot[];
   abilities: PokeAPIAbility[];
   height: number;
   weight: number;
+  sprites: {
+    versions?: PokeAPIVersionSprites;
+  };
+}
+
+export interface VersionSprite {
+  name: string;
+  generation: string;
+  sprite: string;
 }
 
 export interface PokemonDetails {
@@ -187,6 +207,7 @@ export interface PokemonDetails {
   abilities: Array<{ name: string; isHidden: boolean }>;
   height: number;
   weight: number;
+  versionSprites: VersionSprite[];
 }
 
 export async function fetchPokemonDetails(
@@ -260,12 +281,32 @@ export async function fetchPokemonDetails(
       })
     );
 
+    const versionSprites: VersionSprite[] = [];
+    if (data.sprites?.versions) {
+      Object.entries(data.sprites.versions).forEach(([generation, versions]) => {
+        Object.entries(versions).forEach(([version, sprites]) => {
+          if (sprites.front_default) {
+            const versionName = version
+              .split("-")
+              .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+              .join(" ");
+            versionSprites.push({
+              name: versionName,
+              generation: generation.replace("generation-", "").toUpperCase(),
+              sprite: sprites.front_default,
+            });
+          }
+        });
+      });
+    }
+
     return {
       stats,
       types,
       abilities,
       height: data.height || 0,
       weight: data.weight || 0,
+      versionSprites,
     };
   } catch (error) {
     console.error(`Failed to fetch details for Pokemon ${pokeApiId}:`, error);

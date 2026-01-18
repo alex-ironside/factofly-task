@@ -19,6 +19,7 @@ import {
   fetchPokemonDetails,
   fetchPokemonSpecies,
   fetchPokemon,
+  Pokemon,
 } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -30,6 +31,7 @@ export default function PokemonDetailPage() {
 
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [selectedVersion, setSelectedVersion] = useState<string | null>(null);
 
   const {
     data: pokemon,
@@ -55,37 +57,68 @@ export default function PokemonDetailPage() {
   const { data: allPokemon } = useQuery({
     queryKey: ["pokemon-nav"],
     queryFn: async () => {
-      const response = await fetchPokemon({ page: 1, limit: 1000 });
-      return response.data;
+      const allResults: Pokemon[] = [];
+      let page = 1;
+      let hasMore = true;
+
+      while (hasMore) {
+        // note to self: this would be better done as a request that gets surrounding items in db.
+        // but out of scope for now
+        const response = await fetchPokemon({
+          page,
+          limit: 50,
+          sortBy: "name-asc",
+        });
+        allResults.push(...response.data);
+
+        if (response.data.length < 50 || page >= 100) {
+          hasMore = false;
+        } else {
+          page++;
+        }
+      }
+
+      return allResults;
     },
     enabled: !!pokemon,
+    staleTime: 5 * 60 * 1000,
   });
 
   const getAdjacentPokemon = () => {
     if (!pokemon || !allPokemon) return { prev: null, next: null };
 
-    const currentIndex = allPokemon.findIndex((p) => p.id === pokemon.id);
-    if (currentIndex === -1) return { prev: null, next: null };
-
     if (pokemon.pokeApiId) {
-      const prevByApiId = allPokemon.find(
-        (p) => p.pokeApiId === pokemon.pokeApiId! - 1
-      );
-      const nextByApiId = allPokemon.find(
-        (p) => p.pokeApiId === pokemon.pokeApiId! + 1
-      );
+      const sortedByApiId = [...allPokemon]
+        .filter((p) => p.pokeApiId !== null)
+        .sort((a, b) => (a.pokeApiId || 0) - (b.pokeApiId || 0));
+
+      const currentIndex = sortedByApiId.findIndex((p) => p.id === pokemon.id);
+
+      if (currentIndex === -1) {
+        return { prev: null, next: null };
+      }
 
       return {
-        prev: prevByApiId || null,
-        next: nextByApiId || null,
+        prev: currentIndex > 0 ? sortedByApiId[currentIndex - 1] : null,
+        next:
+          currentIndex < sortedByApiId.length - 1
+            ? sortedByApiId[currentIndex + 1]
+            : null,
       };
     }
 
+    const customPokemon = allPokemon.filter((p) => p.pokeApiId === null);
+    const currentIndex = customPokemon.findIndex((p) => p.id === pokemon.id);
+
+    if (currentIndex === -1) {
+      return { prev: null, next: null };
+    }
+
     return {
-      prev: currentIndex > 0 ? allPokemon[currentIndex - 1] : null,
+      prev: currentIndex > 0 ? customPokemon[currentIndex - 1] : null,
       next:
-        currentIndex < allPokemon.length - 1
-          ? allPokemon[currentIndex + 1]
+        currentIndex < customPokemon.length - 1
+          ? customPokemon[currentIndex + 1]
           : null,
     };
   };
@@ -128,8 +161,6 @@ export default function PokemonDetailPage() {
   }
 
   const isLoading = isLoadingDetails || isLoadingSpecies;
-  const displayName =
-    pokemon.name.charAt(0).toUpperCase() + pokemon.name.slice(1);
 
   const height = pokemonDetails?.height ?? pokemon.height;
   const weight = pokemonDetails?.weight ?? pokemon.weight;
@@ -139,6 +170,19 @@ export default function PokemonDetailPage() {
   const category = pokemonSpecies?.category;
   const description = pokemonSpecies?.description;
   const genderRate = pokemonSpecies?.genderRate;
+  const versionSprites = pokemonDetails?.versionSprites ?? [];
+
+  const getImageUrl = (): string | null => {
+    if (selectedVersion) {
+      const versionSprite = versionSprites.find(
+        (v) => v.sprite === selectedVersion
+      );
+      return versionSprite?.sprite || pokemon.imageUrl;
+    }
+    return pokemon.imageUrl;
+  };
+
+  const imageUrl = getImageUrl();
 
   return (
     <div className="min-h-screen bg-white">
@@ -151,9 +195,9 @@ export default function PokemonDetailPage() {
           <div className="flex flex-col gap-8">
             <div className="flex items-center justify-center">
               <div className="relative w-full max-w-[300px] aspect-square bg-[#F2F2F2] rounded-lg p-4">
-                {pokemon.imageUrl ? (
+                {imageUrl ? (
                   <Image
-                    src={pokemon.imageUrl}
+                    src={imageUrl}
                     alt={pokemon.name}
                     fill
                     className="object-contain"
@@ -183,14 +227,32 @@ export default function PokemonDetailPage() {
               </div>
             )}
 
-            {pokemon.pokeApiId && (
+            {pokemon.pokeApiId && versionSprites.length > 0 && (
               <div className="mb-6">
                 <p className="text-sm font-medium text-[#333333] mb-2">
                   Versions:
                 </p>
-                <div className="flex gap-2">
-                  <div className="w-8 h-8 rounded-full bg-blue-500"></div>
-                  <div className="w-8 h-8 rounded-full bg-red-500"></div>
+                <div className="flex flex-wrap gap-2">
+                  {versionSprites.map((version) => (
+                    <button
+                      key={version.sprite}
+                      onClick={() =>
+                        setSelectedVersion(
+                          selectedVersion === version.sprite
+                            ? null
+                            : version.sprite
+                        )
+                      }
+                      className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                        selectedVersion === version.sprite
+                          ? "bg-[#30A7D7] text-white"
+                          : "bg-gray-200 text-[#333333] hover:bg-gray-300"
+                      }`}
+                      title={`${version.name} (${version.generation})`}
+                    >
+                      {version.name}
+                    </button>
+                  ))}
                 </div>
               </div>
             )}
