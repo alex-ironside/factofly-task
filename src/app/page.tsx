@@ -9,6 +9,7 @@ import ActionBar from "@/components/ActionBar";
 import PokemonGrid from "@/components/PokemonGrid";
 import CreatePokemonModal from "@/components/CreatePokemonModal";
 import { fetchPokemon, fetchRandomPokemon, SortOption } from "@/lib/api";
+import { AdvancedFilters } from "@/components/SearchSection";
 
 function HomeContent() {
   const searchParams = useSearchParams();
@@ -17,6 +18,18 @@ function HomeContent() {
 
   const urlSearchQuery = searchParams.get("name") || "";
   const urlSortBy = (searchParams.get("sortBy") as SortOption) || "name-asc";
+  const urlMinHeight = searchParams.get("minHeight")
+    ? parseInt(searchParams.get("minHeight")!, 10)
+    : undefined;
+  const urlMaxHeight = searchParams.get("maxHeight")
+    ? parseInt(searchParams.get("maxHeight")!, 10)
+    : undefined;
+  const urlMinWeight = searchParams.get("minWeight")
+    ? parseInt(searchParams.get("minWeight")!, 10)
+    : undefined;
+  const urlMaxWeight = searchParams.get("maxWeight")
+    ? parseInt(searchParams.get("maxWeight")!, 10)
+    : undefined;
 
   const trimmedQuery = urlSearchQuery.trim();
   const numberMatch = trimmedQuery.match(/^#?(\d+)$/);
@@ -28,13 +41,29 @@ function HomeContent() {
     isLoading,
     error,
   } = useQuery({
-    queryKey: ["pokemon", trimmedQuery, urlSortBy],
+    queryKey: [
+      "pokemon",
+      trimmedQuery,
+      urlSortBy,
+      urlMinHeight,
+      urlMaxHeight,
+      urlMinWeight,
+      urlMaxWeight,
+    ],
     queryFn: async () => {
+      const filterParams = {
+        minHeight: urlMinHeight,
+        maxHeight: urlMaxHeight,
+        minWeight: urlMinWeight,
+        maxWeight: urlMaxWeight,
+      };
+
       if (isNumberSearch && pokeApiId) {
         const data = await fetchPokemon({
           page: 1,
           limit: 200,
           sortBy: urlSortBy,
+          ...filterParams,
         });
         return data.data.filter((p) => p.pokeApiId === pokeApiId);
       } else if (trimmedQuery) {
@@ -43,6 +72,7 @@ function HomeContent() {
           limit: 20,
           sortBy: urlSortBy,
           name: trimmedQuery,
+          ...filterParams,
         });
         return data.data;
       } else {
@@ -50,13 +80,18 @@ function HomeContent() {
           page: 1,
           limit: 20,
           sortBy: urlSortBy,
+          ...filterParams,
         });
         return data.data;
       }
     },
   });
 
-  const updateUrl = (name: string, sort: SortOption) => {
+  const updateUrl = (
+    name: string,
+    sort: SortOption,
+    filters?: AdvancedFilters
+  ) => {
     const params = new URLSearchParams();
     if (name.trim()) {
       params.set("name", name.trim());
@@ -64,26 +99,62 @@ function HomeContent() {
     if (sort !== "name-asc") {
       params.set("sortBy", sort);
     }
+    if (filters?.minHeight !== undefined) {
+      params.set("minHeight", filters.minHeight.toString());
+    }
+    if (filters?.maxHeight !== undefined) {
+      params.set("maxHeight", filters.maxHeight.toString());
+    }
+    if (filters?.minWeight !== undefined) {
+      params.set("minWeight", filters.minWeight.toString());
+    }
+    if (filters?.maxWeight !== undefined) {
+      params.set("maxWeight", filters.maxWeight.toString());
+    }
     const newUrl = params.toString() ? `?${params.toString()}` : "/";
     router.replace(newUrl, { scroll: false });
   };
 
   const handleSearchChange = (value: string) => {
-    updateUrl(value, urlSortBy);
+    updateUrl(value, urlSortBy, {
+      minHeight: urlMinHeight,
+      maxHeight: urlMaxHeight,
+      minWeight: urlMinWeight,
+      maxWeight: urlMaxWeight,
+    });
   };
 
   const handleSearch = () => {
-    updateUrl(urlSearchQuery, urlSortBy);
+    updateUrl(urlSearchQuery, urlSortBy, {
+      minHeight: urlMinHeight,
+      maxHeight: urlMaxHeight,
+      minWeight: urlMinWeight,
+      maxWeight: urlMaxWeight,
+    });
   };
 
   const handleSortChange = (sort: SortOption) => {
-    updateUrl(urlSearchQuery, sort);
+    updateUrl(urlSearchQuery, sort, {
+      minHeight: urlMinHeight,
+      maxHeight: urlMaxHeight,
+      minWeight: urlMinWeight,
+      maxWeight: urlMaxWeight,
+    });
+  };
+
+  const handleFilterChange = (filters: AdvancedFilters) => {
+    updateUrl(urlSearchQuery, urlSortBy, filters);
   };
 
   const { mutate: handleSurpriseMe } = useMutation({
     mutationFn: async () => {
       const randomPokemon = await fetchRandomPokemon();
-      updateUrl(randomPokemon.name, urlSortBy);
+      updateUrl(randomPokemon.name, urlSortBy, {
+        minHeight: urlMinHeight,
+        maxHeight: urlMaxHeight,
+        minWeight: urlMinWeight,
+        maxWeight: urlMaxWeight,
+      });
     },
   });
 
@@ -94,6 +165,11 @@ function HomeContent() {
         searchQuery={urlSearchQuery}
         onSearchChange={handleSearchChange}
         onSearch={handleSearch}
+        minHeight={urlMinHeight}
+        maxHeight={urlMaxHeight}
+        minWeight={urlMinWeight}
+        maxWeight={urlMaxWeight}
+        onFilterChange={handleFilterChange}
       />
       <ActionBar
         onSurpriseMe={handleSurpriseMe}
