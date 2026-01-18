@@ -20,7 +20,13 @@ export interface PokemonResponse {
   };
 }
 
-export type SortOption = "weight-asc" | "weight-desc" | "height-asc" | "height-desc" | "name-asc" | "name-desc";
+export type SortOption =
+  | "weight-asc"
+  | "weight-desc"
+  | "height-asc"
+  | "height-desc"
+  | "name-asc"
+  | "name-desc";
 
 export interface FetchPokemonParams {
   page?: number;
@@ -124,6 +130,213 @@ export async function fetchRandomPokemon(): Promise<Pokemon> {
   return randomData.data[0];
 }
 
+export async function fetchPokemonById(id: string): Promise<Pokemon> {
+  const response = await fetch(`/api/pokemon/${id}`);
+
+  if (!response.ok) {
+    if (response.status === 404) {
+      throw new Error("Pokemon not found");
+    }
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.error || "Failed to fetch Pokemon");
+  }
+
+  return response.json();
+}
+
+export interface PokemonStats {
+  hp: number;
+  attack: number;
+  defense: number;
+  specialAttack: number;
+  specialDefense: number;
+  speed: number;
+}
+
+interface PokeAPIStat {
+  base_stat: number;
+  stat: {
+    name: string;
+  };
+}
+
+interface PokeAPIAbility {
+  ability: {
+    name: string;
+  };
+  is_hidden: boolean;
+}
+
+interface PokeAPITypeSlot {
+  type: {
+    name: string;
+  };
+}
+
+interface PokeAPIPokemonResponse {
+  stats: PokeAPIStat[];
+  types: PokeAPITypeSlot[];
+  abilities: PokeAPIAbility[];
+  height: number;
+  weight: number;
+}
+
+export interface PokemonDetails {
+  stats: PokemonStats;
+  types: string[];
+  abilities: Array<{ name: string; isHidden: boolean }>;
+  height: number;
+  weight: number;
+}
+
+export async function fetchPokemonDetails(
+  pokeApiId: number
+): Promise<PokemonDetails> {
+  try {
+    const response = await fetch(
+      `https://pokeapi.co/api/v2/pokemon/${pokeApiId}`
+    );
+
+    if (!response.ok) {
+      throw new Error("Failed to fetch Pokemon details");
+    }
+
+    const data: PokeAPIPokemonResponse = await response.json();
+
+    const stats: PokemonStats = {
+      hp: 0,
+      attack: 0,
+      defense: 0,
+      specialAttack: 0,
+      specialDefense: 0,
+      speed: 0,
+    };
+
+    (data.stats || []).forEach((stat: PokeAPIStat) => {
+      const statName = stat.stat.name;
+      switch (statName) {
+        case "hp":
+          stats.hp = stat.base_stat;
+          break;
+        case "attack":
+          stats.attack = stat.base_stat;
+          break;
+        case "defense":
+          stats.defense = stat.base_stat;
+          break;
+        case "special-attack":
+          stats.specialAttack = stat.base_stat;
+          break;
+        case "special-defense":
+          stats.specialDefense = stat.base_stat;
+          break;
+        case "speed":
+          stats.speed = stat.base_stat;
+          break;
+      }
+    });
+
+    const types = (data.types || [])
+      .map((typeSlot: PokeAPITypeSlot) => {
+        const typeName = typeSlot.type.name;
+        return typeName.charAt(0).toUpperCase() + typeName.slice(1);
+      })
+      .sort((a: string, b: string) => {
+        const slotA = data.types.findIndex(
+          (t: PokeAPITypeSlot) => t.type.name.toLowerCase() === a.toLowerCase()
+        );
+        const slotB = data.types.findIndex(
+          (t: PokeAPITypeSlot) => t.type.name.toLowerCase() === b.toLowerCase()
+        );
+        return slotA - slotB;
+      });
+
+    const abilities = (data.abilities || []).map(
+      (abilitySlot: PokeAPIAbility) => ({
+        name:
+          abilitySlot.ability.name.charAt(0).toUpperCase() +
+          abilitySlot.ability.name.slice(1).replace(/-/g, " "),
+        isHidden: abilitySlot.is_hidden || false,
+      })
+    );
+
+    return {
+      stats,
+      types,
+      abilities,
+      height: data.height || 0,
+      weight: data.weight || 0,
+    };
+  } catch (error) {
+    console.error(`Failed to fetch details for Pokemon ${pokeApiId}:`, error);
+    throw error;
+  }
+}
+
+interface PokeAPIFlavorTextEntry {
+  flavor_text: string;
+  language: {
+    name: string;
+  };
+}
+
+interface PokeAPIGenus {
+  genus: string;
+  language: {
+    name: string;
+  };
+}
+
+interface PokeAPISpeciesResponse {
+  flavor_text_entries: PokeAPIFlavorTextEntry[];
+  genera: PokeAPIGenus[];
+  gender_rate: number;
+}
+
+export interface PokemonSpecies {
+  description: string;
+  category: string;
+  genderRate: number;
+}
+
+export async function fetchPokemonSpecies(
+  pokeApiId: number
+): Promise<PokemonSpecies> {
+  try {
+    const response = await fetch(
+      `https://pokeapi.co/api/v2/pokemon-species/${pokeApiId}`
+    );
+
+    if (!response.ok) {
+      throw new Error("Failed to fetch Pokemon species");
+    }
+
+    const data: PokeAPISpeciesResponse = await response.json();
+
+    const flavorTextEntries = (data.flavor_text_entries || []).filter(
+      (entry: PokeAPIFlavorTextEntry) => entry.language.name === "en"
+    );
+    const description =
+      flavorTextEntries.length > 0
+        ? flavorTextEntries[0].flavor_text.replace(/\f/g, " ").trim()
+        : "No description available.";
+
+    const genera = (data.genera || []).find(
+      (genus: PokeAPIGenus) => genus.language.name === "en"
+    );
+    const category = genera ? genera.genus : "Unknown";
+
+    return {
+      description,
+      category,
+      genderRate: data.gender_rate ?? -1,
+    };
+  } catch (error) {
+    console.error(`Failed to fetch species for Pokemon ${pokeApiId}:`, error);
+    throw error;
+  }
+}
+
 export async function fetchPokemonTypes(pokeApiId: number): Promise<string[]> {
   try {
     const response = await fetch(
@@ -134,20 +347,18 @@ export async function fetchPokemonTypes(pokeApiId: number): Promise<string[]> {
       return ["Normal"];
     }
 
-    const data = await response.json();
+    const data: PokeAPIPokemonResponse = await response.json();
     const types = (data.types || [])
-      .map((typeSlot: { type: { name: string } }) => {
+      .map((typeSlot: PokeAPITypeSlot) => {
         const typeName = typeSlot.type.name;
         return typeName.charAt(0).toUpperCase() + typeName.slice(1);
       })
       .sort((a: string, b: string) => {
         const slotA = data.types.findIndex(
-          (t: { type: { name: string } }) =>
-            t.type.name.toLowerCase() === a.toLowerCase()
+          (t: PokeAPITypeSlot) => t.type.name.toLowerCase() === a.toLowerCase()
         );
         const slotB = data.types.findIndex(
-          (t: { type: { name: string } }) =>
-            t.type.name.toLowerCase() === b.toLowerCase()
+          (t: PokeAPITypeSlot) => t.type.name.toLowerCase() === b.toLowerCase()
         );
         return slotA - slotB;
       });

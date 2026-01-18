@@ -34,7 +34,6 @@ export async function GET(request: NextRequest) {
     const searchParams = request.nextUrl.searchParams;
     const params = Object.fromEntries(searchParams);
 
-    // Validating
     const result = querySchema.safeParse(params);
 
     if (!result.success) {
@@ -61,7 +60,6 @@ export async function GET(request: NextRequest) {
 
     const skip = (page - 1) * limit;
 
-    // Filtering
     const where: Prisma.PokemonWhereInput = {
       ...(name && {
         name: { contains: name, mode: "insensitive" },
