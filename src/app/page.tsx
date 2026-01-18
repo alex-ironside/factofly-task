@@ -1,15 +1,28 @@
 "use client";
 
 import { Suspense, useState } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useApolloClient } from "@apollo/client/react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Header from "@/components/Header";
 import SearchSection from "@/components/SearchSection";
 import ActionBar from "@/components/ActionBar";
 import PokemonGrid from "@/components/PokemonGrid";
 import CreatePokemonModal from "@/components/CreatePokemonModal";
-import { fetchPokemon, fetchRandomPokemon, SortOption } from "@/lib/api";
+import { SortOption, Pokemon } from "@/lib/api";
 import { AdvancedFilters } from "@/components/SearchSection";
+import { GET_POKEMONS } from "@/graphql/operations";
+
+interface GetPokemonsQueryResult {
+  pokemons: {
+    data: Pokemon[];
+    pagination: {
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    };
+  };
+}
 
 function HomeContent() {
   const searchParams = useSearchParams();
@@ -36,56 +49,57 @@ function HomeContent() {
   const isNumberSearch = !!numberMatch;
   const pokeApiId = numberMatch ? parseInt(numberMatch[1], 10) : null;
 
-  const {
-    data: pokemon = [],
-    isLoading,
-    error,
-  } = useQuery({
-    queryKey: [
-      "pokemon",
-      trimmedQuery,
-      urlSortBy,
-      urlMinHeight,
-      urlMaxHeight,
-      urlMinWeight,
-      urlMaxWeight,
-    ],
-    queryFn: async () => {
-      const filterParams = {
-        minHeight: urlMinHeight,
-        maxHeight: urlMaxHeight,
-        minWeight: urlMinWeight,
-        maxWeight: urlMaxWeight,
-      };
+  const convertSortOption = (
+    sortOption: SortOption
+  ): {
+    sortBy: "name" | "height" | "weight";
+    sortOrder: "asc" | "desc";
+  } => {
+    switch (sortOption) {
+      case "weight-asc":
+        return { sortBy: "weight", sortOrder: "asc" };
+      case "weight-desc":
+        return { sortBy: "weight", sortOrder: "desc" };
+      case "height-asc":
+        return { sortBy: "height", sortOrder: "asc" };
+      case "height-desc":
+        return { sortBy: "height", sortOrder: "desc" };
+      case "name-asc":
+        return { sortBy: "name", sortOrder: "asc" };
+      case "name-desc":
+        return { sortBy: "name", sortOrder: "desc" };
+      default:
+        return { sortBy: "name", sortOrder: "asc" };
+    }
+  };
 
-      if (isNumberSearch && pokeApiId) {
-        const data = await fetchPokemon({
-          page: 1,
-          limit: 200,
-          sortBy: urlSortBy,
-          ...filterParams,
-        });
-        return data.data.filter((p) => p.pokeApiId === pokeApiId);
-      } else if (trimmedQuery) {
-        const data = await fetchPokemon({
-          page: 1,
-          limit: 20,
-          sortBy: urlSortBy,
-          name: trimmedQuery,
-          ...filterParams,
-        });
-        return data.data;
-      } else {
-        const data = await fetchPokemon({
-          page: 1,
-          limit: 20,
-          sortBy: urlSortBy,
-          ...filterParams,
-        });
-        return data.data;
-      }
+  const { sortBy, sortOrder } = convertSortOption(urlSortBy);
+
+  const {
+    data: queryData,
+    loading: isLoading,
+    error,
+  } = useQuery<GetPokemonsQueryResult>(GET_POKEMONS, {
+    variables: {
+      page: 1,
+      limit: isNumberSearch ? 50 : 20,
+      sortBy,
+      sortOrder,
+      name: trimmedQuery && !isNumberSearch ? trimmedQuery : undefined,
+      minHeight: urlMinHeight,
+      maxHeight: urlMaxHeight,
+      minWeight: urlMinWeight,
+      maxWeight: urlMaxWeight,
     },
+    fetchPolicy: "network-only",
+    ssr: false,
   });
+
+  const allPokemon = queryData?.pokemons?.data || [];
+  const pokemon: Pokemon[] =
+    isNumberSearch && pokeApiId
+      ? allPokemon.filter((p) => p.pokeApiId === pokeApiId)
+      : allPokemon;
 
   const updateUrl = (
     name: string,
@@ -146,17 +160,62 @@ function HomeContent() {
     updateUrl(urlSearchQuery, urlSortBy, filters);
   };
 
-  const { mutate: handleSurpriseMe } = useMutation({
-    mutationFn: async () => {
-      const randomPokemon = await fetchRandomPokemon();
+  const client = useApolloClient();
+
+  const handleSurpriseMe = async () => {
+    try {
+      const countResult = await client.query<GetPokemonsQueryResult>({
+        query: GET_POKEMONS,
+        variables: {
+          page: 1,
+          limit: 10,
+          sortBy: "name",
+          sortOrder: "asc",
+        },
+        fetchPolicy: "network-only",
+      });
+
+      const countData = countResult.data as GetPokemonsQueryResult | undefined;
+      const total = countData?.pokemons?.pagination?.total || 0;
+      if (total === 0) {
+        throw new Error("No Pokemon available");
+      }
+
+      const totalPages = countData?.pokemons?.pagination?.totalPages || 1;
+      const randomPage = Math.floor(Math.random() * totalPages) + 1;
+
+      const randomResult = await client.query<GetPokemonsQueryResult>({
+        query: GET_POKEMONS,
+        variables: {
+          page: randomPage,
+          limit: 10,
+          sortBy: "name",
+          sortOrder: "asc",
+        },
+        fetchPolicy: "network-only",
+      });
+
+      const randomData = randomResult.data as
+        | GetPokemonsQueryResult
+        | undefined;
+      const pokemonList = randomData?.pokemons?.data || [];
+      if (pokemonList.length === 0) {
+        throw new Error("No Pokemon found on random page");
+      }
+
+      const randomPokemon =
+        pokemonList[Math.floor(Math.random() * pokemonList.length)];
+
       updateUrl(randomPokemon.name, urlSortBy, {
         minHeight: urlMinHeight,
         maxHeight: urlMaxHeight,
         minWeight: urlMinWeight,
         maxWeight: urlMaxWeight,
       });
-    },
-  });
+    } catch (error) {
+      console.error("Failed to fetch random Pokemon:", error);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-white">
@@ -178,6 +237,7 @@ function HomeContent() {
         onAddPokemon={() => setIsCreateModalOpen(true)}
       />
       <CreatePokemonModal
+        key={isCreateModalOpen ? "open" : "closed"}
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
       />

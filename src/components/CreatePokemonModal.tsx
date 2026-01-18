@@ -1,9 +1,15 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useMutation } from "@apollo/client/react";
 import { useRouter } from "next/navigation";
-import { Pokemon } from "@/lib/api";
+import { CREATE_POKEMON, GET_POKEMONS } from "@/graphql/operations";
+
+interface CreatePokemonResponse {
+  createPokemon: {
+    id: string;
+  };
+}
 
 interface CreatePokemonModalProps {
   isOpen: boolean;
@@ -20,48 +26,16 @@ export default function CreatePokemonModal({
   const [imageUrl, setImageUrl] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const queryClient = useQueryClient();
   const router = useRouter();
 
-  useEffect(() => {
-    if (isOpen) {
-      setName("");
-      setHeight("");
-      setWeight("");
-      setImageUrl("");
-      setErrors({});
-    }
-  }, [isOpen]);
-
-  const { mutate: createPokemon, isPending } = useMutation({
-    mutationFn: async (data: {
-      name: string;
-      height: number;
-      weight: number;
-      imageUrl?: string;
-    }) => {
-      const response = await fetch("/api/pokemon", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        credentials: "include",
-        body: JSON.stringify(data),
-      });
-
-      if (!response.ok) {
-        const error = await response.json().catch(() => ({}));
-        throw new Error(error.error || "Failed to create Pokemon");
-      }
-
-      return response.json();
-    },
-    onSuccess: (newPokemon: Pokemon) => {
-      queryClient.invalidateQueries({ queryKey: ["pokemon"] });
+  const [createPokemon, { loading: isPending }] = useMutation<CreatePokemonResponse>(CREATE_POKEMON, {
+    refetchQueries: [{ query: GET_POKEMONS }],
+    onCompleted: (data) => {
+      const newPokemon = data.createPokemon;
       onClose();
       router.push(`/pokemon/${newPokemon.id}`);
     },
-    onError: (error: Error) => {
+    onError: (error) => {
       setErrors({ submit: error.message });
     },
   });
@@ -100,10 +74,12 @@ export default function CreatePokemonModal({
     }
 
     createPokemon({
-      name: name.trim(),
-      height: heightNum,
-      weight: weightNum,
-      imageUrl: imageUrl.trim() || undefined,
+      variables: {
+        name: name.trim(),
+        height: heightNum,
+        weight: weightNum,
+        imageUrl: imageUrl.trim() || undefined,
+      },
     });
   };
 

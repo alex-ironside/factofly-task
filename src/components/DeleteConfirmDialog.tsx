@@ -1,9 +1,10 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@apollo/client/react";
 import { useRouter } from "next/navigation";
 import { Pokemon } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
+import { DELETE_POKEMON, GET_POKEMONS } from "@/graphql/operations";
 
 interface DeleteConfirmDialogProps {
   pokemon: Pokemon;
@@ -17,27 +18,13 @@ export default function DeleteConfirmDialog({
   onClose,
 }: DeleteConfirmDialogProps) {
   const router = useRouter();
-  const queryClient = useQueryClient();
 
-  const { mutate: deletePokemon, isPending } = useMutation({
-    mutationFn: async () => {
-      const response = await fetch(`/api/pokemon/${pokemon.id}`, {
-        method: "DELETE",
-        credentials: "include",
-      });
-
-      if (!response.ok) {
-        const error = await response.json().catch(() => ({}));
-        throw new Error(error.error || "Failed to delete Pokemon");
-      }
-
-      return response.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["pokemon"] });
+  const [deletePokemon, { loading: isPending }] = useMutation(DELETE_POKEMON, {
+    refetchQueries: [{ query: GET_POKEMONS }],
+    onCompleted: () => {
       router.push("/");
     },
-    onError: (error: Error) => {
+    onError: (error) => {
       alert(error.message);
     },
   });
@@ -70,7 +57,7 @@ export default function DeleteConfirmDialog({
           </button>
           <button
             type="button"
-            onClick={() => deletePokemon()}
+            onClick={() => deletePokemon({ variables: { id: pokemon.id } })}
             className="flex-1 px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 disabled:opacity-50"
             disabled={isPending}
           >

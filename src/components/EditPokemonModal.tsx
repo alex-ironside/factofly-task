@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@apollo/client/react";
 import { Pokemon } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
+import { UPDATE_POKEMON, GET_POKEMON, GET_POKEMONS } from "@/graphql/operations";
 
 interface EditPokemonModalProps {
   pokemon: Pokemon;
@@ -24,8 +25,6 @@ export default function EditPokemonModal({
   const [imageUrl, setImageUrl] = useState(pokemon.imageUrl || "");
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const queryClient = useQueryClient();
-
   useEffect(() => {
     if (isOpen) {
       setName(pokemon.name);
@@ -36,36 +35,16 @@ export default function EditPokemonModal({
     }
   }, [isOpen, pokemon]);
 
-  const { mutate: updatePokemon, isPending } = useMutation({
-    mutationFn: async (data: {
-      name: string;
-      height: number;
-      weight: number;
-      imageUrl?: string;
-    }) => {
-      const response = await fetch(`/api/pokemon/${pokemon.id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        credentials: "include",
-        body: JSON.stringify(data),
-      });
-
-      if (!response.ok) {
-        const error = await response.json().catch(() => ({}));
-        throw new Error(error.error || "Failed to update Pokemon");
-      }
-
-      return response.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["pokemon", pokemon.id] });
-      queryClient.invalidateQueries({ queryKey: ["pokemon"] });
+  const [updatePokemon, { loading: isPending }] = useMutation(UPDATE_POKEMON, {
+    refetchQueries: [
+      { query: GET_POKEMON, variables: { id: pokemon.id } },
+      { query: GET_POKEMONS },
+    ],
+    onCompleted: () => {
       onSuccess?.();
       onClose();
     },
-    onError: (error: Error) => {
+    onError: (error) => {
       setErrors({ submit: error.message });
     },
   });
@@ -104,10 +83,13 @@ export default function EditPokemonModal({
     }
 
     updatePokemon({
-      name: name.trim(),
-      height: heightNum,
-      weight: weightNum,
-      imageUrl: imageUrl.trim() || undefined,
+      variables: {
+        id: pokemon.id,
+        name: name.trim(),
+        height: heightNum,
+        weight: weightNum,
+        imageUrl: imageUrl.trim() || undefined,
+      },
     });
   };
 
