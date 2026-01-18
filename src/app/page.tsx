@@ -1,17 +1,19 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useSearchParams, useRouter } from "next/navigation";
 import Header from "@/components/Header";
 import SearchSection from "@/components/SearchSection";
 import ActionBar from "@/components/ActionBar";
 import PokemonGrid from "@/components/PokemonGrid";
+import CreatePokemonModal from "@/components/CreatePokemonModal";
 import { fetchPokemon, fetchRandomPokemon, SortOption } from "@/lib/api";
 
 function HomeContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
   const urlSearchQuery = searchParams.get("name") || "";
   const urlSortBy = (searchParams.get("sortBy") as SortOption) || "name-asc";
@@ -97,6 +99,11 @@ function HomeContent() {
         onSurpriseMe={handleSurpriseMe}
         sortBy={urlSortBy}
         onSortChange={handleSortChange}
+        onAddPokemon={() => setIsCreateModalOpen(true)}
+      />
+      <CreatePokemonModal
+        isOpen={isCreateModalOpen}
+        onClose={() => setIsCreateModalOpen(false)}
       />
       {error && (
         <div className="px-6 py-4">

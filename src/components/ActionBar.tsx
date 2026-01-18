@@ -1,12 +1,14 @@
 "use client";
 
-import { ChevronDown, CircleDot, Shuffle } from "lucide-react";
+import { ChevronDown, CircleDot, Shuffle, Plus } from "lucide-react";
 import { SortOption } from "@/lib/api";
+import { useAuth } from "@/hooks/useAuth";
 
 interface ActionBarProps {
   onSurpriseMe: () => void;
   sortBy: SortOption;
   onSortChange: (sort: SortOption) => void;
+  onAddPokemon?: () => void;
 }
 
 const sortOptions: { value: SortOption; label: string }[] = [
@@ -22,17 +24,31 @@ export default function ActionBar({
   onSurpriseMe,
   sortBy,
   onSortChange,
+  onAddPokemon,
 }: ActionBarProps) {
+  const { user } = useAuth();
+
   return (
     <div className="border-b border-gray-200 bg-white px-4 py-4">
       <div className="mx-auto flex max-w-5xl items-center justify-between">
-        <button
-          onClick={onSurpriseMe}
-          className="flex items-center gap-2 rounded bg-[#30A7D7] px-6 py-3 text-white transition-colors hover:bg-[#2A96C6]"
-        >
-          <Shuffle size={20} />
-          <span className="font-bold">Surprise Me!</span>
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={onSurpriseMe}
+            className="flex items-center gap-2 rounded bg-[#30A7D7] px-6 py-3 text-white transition-colors hover:bg-[#2A96C6]"
+          >
+            <Shuffle size={20} />
+            <span className="font-bold">Surprise Me!</span>
+          </button>
+          {user && onAddPokemon && (
+            <button
+              onClick={onAddPokemon}
+              className="flex items-center gap-2 rounded bg-[#30A7D7] px-6 py-3 text-white transition-colors hover:bg-[#2A96C6]"
+            >
+              <Plus size={20} />
+              <span className="font-bold">Add Pokemon</span>
+            </button>
+          )}
+        </div>
         <div className="flex items-center gap-4">
           <label htmlFor="sort-select" className="text-xl text-[#A4A4A4]">
             Sort By
