@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useApolloClient } from "@apollo/client/react";
+import { useQuery as useTanStackQuery } from "@tanstack/react-query";
 import Image from "next/image";
 import Link from "next/link";
 import Header from "@/components/Header";
@@ -15,13 +16,28 @@ import StatsChart from "@/components/StatsChart";
 import EditPokemonModal from "@/components/EditPokemonModal";
 import DeleteConfirmDialog from "@/components/DeleteConfirmDialog";
 import {
-  fetchPokemonById,
   fetchPokemonDetails,
   fetchPokemonSpecies,
-  fetchPokemon,
   Pokemon,
 } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
+import { GET_POKEMON, GET_POKEMONS } from "@/graphql/operations";
+
+interface GetPokemonsQueryResult {
+  pokemons: {
+    data: Pokemon[];
+    pagination: {
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    };
+  };
+}
+
+interface GetPokemonQueryResult {
+  pokemon: Pokemon | null;
+}
 
 export default function PokemonDetailPage() {
   const params = useParams();
@@ -34,29 +50,34 @@ export default function PokemonDetailPage() {
   const [selectedVersion, setSelectedVersion] = useState<string | null>(null);
 
   const {
-    data: pokemon,
-    isLoading: isLoadingPokemon,
+    data: pokemonData,
+    loading: isLoadingPokemon,
     error: pokemonError,
-  } = useQuery({
-    queryKey: ["pokemon", id],
-    queryFn: () => fetchPokemonById(id),
+  } = useQuery<GetPokemonQueryResult>(GET_POKEMON, {
+    variables: { id },
   });
 
-  const { data: pokemonDetails, isLoading: isLoadingDetails } = useQuery({
+  const pokemon = pokemonData?.pokemon;
+
+  const { data: pokemonDetails, isLoading: isLoadingDetails } = useTanStackQuery({
     queryKey: ["pokemon-details", pokemon?.pokeApiId],
     queryFn: () => fetchPokemonDetails(pokemon!.pokeApiId!),
     enabled: !!pokemon?.pokeApiId,
   });
 
-  const { data: pokemonSpecies, isLoading: isLoadingSpecies } = useQuery({
+  const { data: pokemonSpecies, isLoading: isLoadingSpecies } = useTanStackQuery({
     queryKey: ["pokemon-species", pokemon?.pokeApiId],
     queryFn: () => fetchPokemonSpecies(pokemon!.pokeApiId!),
     enabled: !!pokemon?.pokeApiId,
   });
 
-  const { data: allPokemon } = useQuery({
-    queryKey: ["pokemon-nav"],
-    queryFn: async () => {
+  const client = useApolloClient();
+  const [allPokemon, setAllPokemon] = useState<Pokemon[]>([]);
+
+  useEffect(() => {
+    if (!pokemon) return;
+
+    const fetchAllPages = async () => {
       const allResults: Pokemon[] = [];
       let page = 1;
       let hasMore = true;
@@ -64,25 +85,37 @@ export default function PokemonDetailPage() {
       while (hasMore) {
         // Note to reviewer: this would be better done as a request that gets surrounding items in db.
         // but out of scope for now
-        const response = await fetchPokemon({
-          page,
-          limit: 50,
-          sortBy: "name-asc",
-        });
-        allResults.push(...response.data);
+        try {
+          const result = await client.query<GetPokemonsQueryResult>({
+            query: GET_POKEMONS,
+            variables: {
+              page,
+              limit: 50,
+              sortBy: "name",
+              sortOrder: "asc",
+            },
+            fetchPolicy: "network-only",
+          });
 
-        if (response.data.length < 50 || page >= 100) {
+          const data = result.data?.pokemons?.data || [];
+          allResults.push(...data);
+
+          if (data.length < 50 || page >= 100) {
+            hasMore = false;
+          } else {
+            page++;
+          }
+        } catch (error) {
+          console.error("Error fetching pokemon for navigation:", error);
           hasMore = false;
-        } else {
-          page++;
         }
       }
 
-      return allResults;
-    },
-    enabled: !!pokemon,
-    staleTime: 5 * 60 * 1000,
-  });
+      setAllPokemon(allResults);
+    };
+
+    fetchAllPages();
+  }, [pokemon, client]);
 
   const getAdjacentPokemon = () => {
     if (!pokemon || !allPokemon) return { prev: null, next: null };
