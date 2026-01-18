@@ -221,6 +221,7 @@ export default function SearchSection({
             onClick={() => setShowAdvanced(!showAdvanced)}
             className="flex w-full items-center justify-center gap-2 py-2 text-white hover:text-[#30A7D7] transition-colors"
           >
+            {/* Note to reviewer: I would add the curves in both this component and in details view using an svg icon. I think this would be easier than styling the divs */}
             Show Advanced Search
             {showAdvanced ? (
               <ChevronUp

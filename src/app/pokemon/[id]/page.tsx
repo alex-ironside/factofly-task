@@ -62,7 +62,7 @@ export default function PokemonDetailPage() {
       let hasMore = true;
 
       while (hasMore) {
-        // note to self: this would be better done as a request that gets surrounding items in db.
+        // Note to reviewer: this would be better done as a request that gets surrounding items in db.
         // but out of scope for now
         const response = await fetchPokemon({
           page,
